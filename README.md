@@ -14,21 +14,33 @@ Bank reconciliation is one of the most repeated month-end tasks in accounting. A
 
 ## Features
 
-- 📂 Upload any **CSV** bank statement and ledger export (Zoho Books, QuickBooks, Tally, net banking)
+- ⬇ **Download a sample file or blank template** for each side, with the expected columns
+- 📂 **Import** any **CSV** bank statement and ledger export (Zoho Books, QuickBooks, Tally, net banking)
 - 🧭 **Auto-detects columns** (date, narration, reference, withdrawal/deposit or a single amount column) — you can change any of them
 - 🔗 **One-to-one matching** on amount, within a date tolerance you choose (default ±3 days), preferring the closest date and matching references
 - 📊 **Summary**: matched pairs, items only in bank, items only in books, match rate
 - 🧾 **BRS** in the standard format — uncleared cheques issued, deposits not yet credited, bank credits and debits not in books — and a **difference check** against the closing balances
-- ⬇ **Download** the full report as CSV for working papers
+- 🧾 **Download the reconciliation report** (CSV) — summary, BRS and every matched / unmatched item, ready for working papers
 - 📱 Works on desktop and mobile, no installation
 
 ## How to use
 
 1. Open the [live demo](https://veera-gogasani.github.io/bank-reconciliation-tool/) (or download `index.html` and open it in any browser).
-2. Upload your bank statement CSV and your books CSV — or click **Load sample** on both to try it.
-3. Check the column choices, set the date format and tolerances.
-4. Optionally enter both closing balances to verify the BRS ties out.
-5. Click **Reconcile**, review the unmatched items and download the report.
+2. Click **⬇ Download sample file** (or **⬇ Blank template**) under *Bank statement* and *Books / ledger*.
+3. Fill the files with your own data — or use your net-banking / accounting-software export — and save as CSV.
+4. Click **Choose file** on each side to import, check the column choices, set the date format and tolerances.
+5. Optionally enter both closing balances so the BRS can confirm the difference is zero.
+6. Click **Reconcile**, review the unmatched items and click **⬇ Download reconciliation report (CSV)**.
+
+Want a quick look first? Click **Load sample** on both sides and then **Reconcile**.
+
+### Template columns
+
+| Bank statement | Books / ledger |
+|---|---|
+| Date, Narration, Ref No, Withdrawal, Deposit, Balance | Date, Particulars, Voucher No, Payment, Receipt |
+
+Your own files can use different column names — the tool lets you pick the right column for each field.
 
 ## Sample data
 
