@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bank Reconciliation Tool — Bank Statement vs Books</title>
+<meta name="description" content="Free browser-based bank reconciliation tool. Upload a bank statement CSV and a books/ledger CSV, auto-match transactions and get a Bank Reconciliation Statement (BRS). Your data never leaves your browser.">
+<style>
+:root{--navy:#0b2a4a;--blue:#1565c0;--bg:#f4f7fb;--card:#fff;--line:#dde4ee;--ok:#2e7d32;--warn:#c62828;--amber:#b26a00;--muted:#5b6b7f}
+*{box-sizing:border-box}
+body{margin:0;font-family:Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:#1c2733;line-height:1.45}
+header{background:var(--navy);color:#fff;padding:22px 20px}
+header h1{margin:0;font-size:24px}
+header p{margin:6px 0 0;opacity:.85;font-size:14px}
+main{max-width:1150px;margin:0 auto;padding:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:18px}
+.card h2{margin:0 0 12px;font-size:17px;color:var(--navy)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media(max-width:800px){.grid{grid-template-columns:1fr}}
+label{font-size:13px;color:var(--muted);display:block;margin:8px 0 3px}
+select,input[type=number],input[type=text]{width:100%;padding:7px 8px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:14px}
+input[type=file]{font-size:13px}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>div{flex:1;min-width:130px}
+button{background:var(--blue);color:#fff;border:0;border-radius:6px;padding:9px 16px;font:inherit;font-size:14px;cursor:pointer}
+button.sec{background:#e8eef6;color:var(--navy)}
+button:disabled{opacity:.5;cursor:not-allowed}
+.hint{font-size:12.5px;color:var(--muted)}
+.pill{display:inline-block;font-size:12px;padding:2px 8px;border-radius:20px;background:#e8eef6;color:var(--navy);margin-left:6px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media(max-width:800px){.stats{grid-template-columns:1fr 1fr}}
+.stat{border:1px solid var(--line);border-radius:8px;padding:12px;text-align:center}
+.stat b{display:block;font-size:22px;color:var(--navy)}
+.stat span{font-size:12.5px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{background:#f0f4fa;color:var(--navy);position:sticky;top:0}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.tbl{max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.tabs button{background:#e8eef6;color:var(--navy)}
+.tabs button.on{background:var(--navy);color:#fff}
+.brs td{border:0;padding:5px 8px}.brs tr.tot td{border-top:2px solid var(--navy);font-weight:700}
+.diff0{color:var(--ok);font-weight:700}.diffx{color:var(--warn);font-weight:700}
+.privacy{background:#e8f5e9;border:1px solid #c8e6c9;color:#1b5e20;border-radius:8px;padding:10px 12px;font-size:13.5px}
+footer{text-align:center;font-size:12.5px;color:var(--muted);padding:20px}
+footer a{color:var(--blue)}
+.err{color:var(--warn);font-size:13px;margin-top:6px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🏦 Bank Reconciliation Tool</h1>
+  <p>Match your bank statement against your books, find what's missing on each side and get a Bank Reconciliation Statement (BRS) in seconds.</p>
+</header>
+<main>
+  <div class="privacy">🔒 <b>Your data stays on your computer.</b> Files are read and matched inside your browser — nothing is uploaded to any server.</div>
+  <br>
+  <div class="grid">
+    <div class="card" id="cardBank">
+      <h2>1. Bank statement <span class="pill">CSV</span></h2>
+      <input type="file" id="fileBank" accept=".csv,text/csv">
+      <div class="hint">Export from net banking as CSV. <a href="#" data-sample="bank">Load sample</a></div>
+      <div id="mapBank"></div>
+    </div>
+    <div class="card" id="cardBooks">
+      <h2>2. Books / ledger <span class="pill">CSV</span></h2>
+      <input type="file" id="fileBooks" accept=".csv,text/csv">
+      <div class="hint">Bank ledger export from Zoho Books, QuickBooks, Tally etc. <a href="#" data-sample="books">Load sample</a></div>
+      <div id="mapBooks"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>3. Matching options</h2>
+    <div class="row">
+      <div><label>Date format in files</label>
+        <select id="optDate"><option value="dmy">Day first (31/03/2026)</option><option value="mdy">Month first (03/31/2026)</option></select></div>
+      <div><label>Date tolerance (days)</label><input type="number" id="optDays" value="3" min="0" max="60"></div>
+      <div><label>Amount tolerance</label><input type="number" id="optAmt" value="0" min="0" step="0.01"></div>
+      <div><label>Closing balance as per bank (optional)</label><input type="text" id="optBankBal" placeholder="e.g. 125000.00"></div>
+      <div><label>Closing balance as per books (optional)</label><input type="text" id="optBookBal" placeholder="e.g. 118500.00"></div>
+    </div>
+    <br>
+    <button id="btnRun" disabled>Reconcile</button>
+    <span class="hint" id="runHint">&nbsp;Load both files to start.</span>
+    <div class="err" id="err"></div>
+  </div>
+
+  <div id="results" hidden>
+    <div class="card">
+      <h2>Summary</h2>
+      <div class="stats">
+        <div class="stat"><b id="sMatched">0</b><span>Matched pairs</span></div>
+        <div class="stat"><b id="sBankOnly">0</b><span>In bank, not in books</span></div>
+        <div class="stat"><b id="sBooksOnly">0</b><span>In books, not in bank</span></div>
+        <div class="stat"><b id="sRate">0%</b><span>Match rate</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Bank Reconciliation Statement</h2>
+      <table class="brs" id="brs"></table>
+      <p class="hint">Unmatched items are grouped by direction. Review each one before posting adjustments — a missing entry may also be a date or amount typo.</p>
+    </div>
+    <div class="card">
+      <div class="tabs" id="tabs">
+        <button data-t="bankOnly" class="on">In bank, not in books</button>
+        <button data-t="booksOnly">In books, not in bank</button>
+        <button data-t="matched">Matched</button>
+      </div>
+      <div class="tbl"><table id="tbl"></table></div>
+      <br>
+      <button class="sec" id="btnExport">⬇ Download full report (CSV)</button>
+    </div>
+  </div>
+</main>
+<footer>
+  Built by <a href="https://github.com/Veera-Gogasani">Veeranjaneyulu Gogasani</a> · Finance &amp; Accounting Manager ·
+  <a href="https://github.com/Veera-Gogasani/bank-reconciliation-tool">Source on GitHub</a><br>
+  For working use only — always review results before posting entries.
+</footer>
+
+<script>
+(function(){
+'use strict';
+var SAMPLES={
+bank:"Date,Narration,Ref No,Withdrawal,Deposit,Balance\n01/04/2026,Opening Balance,,,,100000.00\n02/04/2026,NEFT-ACME TRADERS-INV1021,N0921,,45000.00,145000.00\n03/04/2026,RENT APRIL - SHARMA PROPERTIES,CHQ 000451,30000.00,,115000.00\n05/04/2026,UPI-OFFICE SUPPLIES,UPI7781,2360.00,,112640.00\n08/04/2026,NEFT-GLOBAL SOFT LLC,N1188,,82500.00,195140.00\n10/04/2026,SALARY APR,BULK0410,58000.00,,137140.00\n12/04/2026,BANK CHARGES,,590.00,,136550.00\n15/04/2026,GST PAYMENT CPIN 2604,CPIN2604,18450.00,,118100.00\n18/04/2026,INTEREST CREDIT,,,412.00,118512.00\n22/04/2026,NEFT-ZEN RETAIL,N1402,,15000.00,133512.00\n28/04/2026,ECS-INTERNET BILL,ECS2804,1180.00,,132332.00\n",
+books:"Date,Particulars,Voucher No,Payment,Receipt\n02/04/2026,Acme Traders - Invoice 1021,RCPT-101,,45000.00\n01/04/2026,Sharma Properties - Rent April,PMT-201,30000.00,\n05/04/2026,Office supplies,PMT-202,2360.00,\n07/04/2026,Global Soft LLC - Invoice 1022,RCPT-102,,82500.00\n10/04/2026,Salaries April,PMT-203,58000.00,\n15/04/2026,GST payment March,PMT-204,18450.00,\n22/04/2026,Zen Retail - Invoice 1024,RCPT-103,,15000.00\n29/04/2026,Vendor - Kumar Electricals (cheque 000452),PMT-205,7080.00,\n30/04/2026,Customer - Delta Foods (cheque deposited),RCPT-104,,12000.00\n"
+};
+var data={bank:null,books:null};
+var result=null,currentTab='bankOnly';
+
+function parseCSV(text){
+  text=text.replace(/^﻿/,'');
+  var rows=[],row=[],f='',q=false;
+  for(var i=0;i<text.length;i++){
+    var c=text[i];
+    if(q){ if(c==='"'){ if(text[i+1]==='"'){f+='"';i++;} else q=false; } else f+=c; }
+    else if(c==='"') q=true;
+    else if(c===','){row.push(f);f='';}
+    else if(c==='\n'||c==='\r'){ if(c==='\r'&&text[i+1]==='\n')i++; row.push(f);f=''; if(row.some(function(x){return x.trim()!=='';}))rows.push(row); row=[]; }
+    else f+=c;
+  }
+  row.push(f); if(row.some(function(x){return x.trim()!=='';}))rows.push(row);
+  return rows;
+}
+function num(s){
+  if(s==null)return 0; s=String(s).trim(); if(!s)return 0;
+  var neg=/^\(.*\)$/.test(s)||/-$/.test(s)||/\bDR\b/i.test(s);
+  s=s.replace(/[^0-9.\-]/g,'');
+  var n=parseFloat(s); if(isNaN(n))return 0;
+  return neg?-Math.abs(n):n;
+}
+var MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+function parseDate(s,fmt){
+  s=String(s||'').trim(); if(!s)return null; var m;
+  if((m=s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/)))return Date.UTC(+m[1],m[2]-1,+m[3]);
+  if((m=s.match(/^(\d{1,2})[-\/. ]([A-Za-z]{3})[A-Za-z]*[-\/. ,]+(\d{2,4})/))){var mo=MON[m[2].toLowerCase()];if(mo)return Date.UTC(yr(m[3]),mo-1,+m[1]);}
+  if((m=s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})/))){
+    var a=+m[1],b=+m[2],d,mo2; if(fmt==='mdy'){mo2=a;d=b;}else{d=a;mo2=b;}
+    if(mo2>12&&d<=12){var t=d;d=mo2;mo2=t;}
+    return Date.UTC(yr(m[3]),mo2-1,d);
+  }
+  var p=Date.parse(s); return isNaN(p)?null:p;
+}
+function yr(y){y=+y;return y<100?2000+y:y;}
+function fmtDate(t){if(t==null)return '';var d=new Date(t);return pad(d.getUTCDate())+'/'+pad(d.getUTCMonth()+1)+'/'+d.getUTCFullYear();}
+function pad(n){return n<10?'0'+n:''+n;}
+function money(n){return (n<0?'-':'')+Math.abs(n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+
+function guess(headers,words,used){
+  for(var w=0;w<words.length;w++)for(var i=0;i<headers.length;i++){
+    if(used&&used[i])continue;
+    var h=headers[i].toLowerCase(),wd=words[w];
+    var hit=wd.length<=3?new RegExp('(^|[^a-z])'+wd+'([^a-z]|$)').test(h):h.indexOf(wd)>=0;
+    if(hit)return i;
+  }
+  return -1;
+}
+var FIELDS=[
+  ['date','Date',['value date','txn date','transaction date','date']],
+  ['desc','Description',['narration','particulars','description','details','remarks','memo','payee']],
+  ['ref','Reference (optional)',['ref','cheque','chq','voucher','utr','reference']],
+  ['out','Money out (withdrawal / payment)',['withdrawal','debit','payment','paid','dr','out']],
+  ['in','Money in (deposit / receipt)',['deposit','credit','receipt','received','cr','in']],
+  ['amt','Single signed amount column (optional)',['amount']]
+];
+function buildMap(side,text){
+  var rows=parseCSV(text); var box=document.getElementById(side==='bank'?'mapBank':'mapBooks');
+  if(rows.length<2){box.innerHTML='<div class="err">Could not read any rows from this file.</div>';data[side]=null;check();return;}
+  var h=rows[0].map(function(x){return x.trim();});
+  var html='<div class="row">';
+  var used={},picked={};
+  FIELDS.forEach(function(f){
+    var g=guess(h,f[2],used);
+    if(f[0]==='desc'&&g===-1&&!used[1])g=1;
+    if(f[0]==='amt'&&(picked.out>=0||picked['in']>=0))g=-1;
+    picked[f[0]]=g;
+    if(g>=0)used[g]=1;
+    html+='<div><label>'+f[1]+'</label><select data-f="'+f[0]+'"><option value="-1">— none —</option>'+h.map(function(x,i){return '<option value="'+i+'"'+(i===g?' selected':'')+'>'+esc(x||('Column '+(i+1)))+'</option>';}).join('')+'</select></div>';
+  });
+  html+='</div><div class="hint">'+(rows.length-1)+' rows found. Check the column choices above.</div>';
+  box.innerHTML=html;
+  data[side]={rows:rows};
+  check();
+}
+function mapping(side){
+  var m={};document.querySelectorAll('#'+(side==='bank'?'mapBank':'mapBooks')+' select').forEach(function(s){m[s.dataset.f]=+s.value;});return m;
+}
+function records(side,fmt){
+  var m=mapping(side),rows=data[side].rows,out=[];
+  for(var i=1;i<rows.length;i++){
+    var r=rows[i],get=function(k){return m[k]>=0?(r[m[k]]||''):'';};
+    var amt=m.amt>=0&&m.out<0&&m.in<0?num(get('amt')):num(get('in'))-Math.abs(num(get('out')));
+    var desc=get('desc').trim();
+    if(!amt)continue;
+    if(/opening balance|closing balance|^b\/f|^c\/f/i.test(desc))continue;
+    out.push({id:side+i,date:parseDate(get('date'),fmt),rawDate:get('date'),desc:desc,ref:get('ref').trim(),amt:Math.round(amt*100)/100});
+  }
+  return out;
+}
+function reconcile(){
+  var err=document.getElementById('err');err.textContent='';
+  var fmt=document.getElementById('optDate').value;
+  var days=Math.max(0,+document.getElementById('optDays').value||0);
+  var tol=Math.max(0,+document.getElementById('optAmt').value||0);
+  var bank=records('bank',fmt),books=records('books',fmt);
+  if(!bank.length||!books.length){err.textContent='No transactions found — check the amount and date column choices.';return;}
+  var DAY=86400000,usedB={},matched=[];
+  bank.forEach(function(b){
+    var best=null,bestScore=Infinity;
+    books.forEach(function(k){
+      if(usedB[k.id])return;
+      if(Math.abs(k.amt-b.amt)>tol+1e-9)return;
+      var dd=(b.date!=null&&k.date!=null)?Math.abs(b.date-k.date)/DAY:0;
+      if(dd>days)return;
+      var score=dd*10+Math.abs(k.amt-b.amt);
+      if(b.ref&&k.ref&&(b.desc+' '+b.ref).toLowerCase().indexOf(k.ref.toLowerCase())>=0)score-=5;
+      if(score<bestScore){bestScore=score;best=k;}
+    });
+    if(best){usedB[best.id]=1;b.m=best;matched.push({bank:b,books:best});}
+  });
+  var bankOnly=bank.filter(function(b){return !b.m;});
+  var booksOnly=books.filter(function(k){return !usedB[k.id];});
+  result={matched:matched,bankOnly:bankOnly,booksOnly:booksOnly,bankN:bank.length,booksN:books.length};
+  render();
+}
+function sum(a){return a.reduce(function(s,x){return s+x.amt;},0);}
+function render(){
+  var r=result;
+  document.getElementById('results').hidden=false;
+  document.getElementById('sMatched').textContent=r.matched.length;
+  document.getElementById('sBankOnly').textContent=r.bankOnly.length;
+  document.getElementById('sBooksOnly').textContent=r.booksOnly.length;
+  document.getElementById('sRate').textContent=Math.round(r.matched.length*2/(r.bankN+r.booksN)*100)+'%';
+  var bookIn=r.booksOnly.filter(function(x){return x.amt>0;}),bookOut=r.booksOnly.filter(function(x){return x.amt<0;});
+  var bankIn=r.bankOnly.filter(function(x){return x.amt>0;}),bankOut=r.bankOnly.filter(function(x){return x.amt<0;});
+  var bookBal=num(document.getElementById('optBookBal').value),bankBal=num(document.getElementById('optBankBal').value);
+  var hasBal=document.getElementById('optBookBal').value.trim()!=='';
+  var rows=[
+    ['Balance as per books',hasBal?bookBal:null,''],
+    ['Add: Payments recorded in books, not yet cleared by bank (e.g. cheques issued)',-sum(bookOut),bookOut.length],
+    ['Less: Receipts recorded in books, not yet credited by bank (e.g. cheques deposited)',-sum(bookIn),bookIn.length],
+    ['Add: Credits in bank, not recorded in books (e.g. interest, direct receipts)',sum(bankIn),bankIn.length],
+    ['Less: Debits in bank, not recorded in books (e.g. bank charges, auto-debits)',sum(bankOut),bankOut.length]
+  ];
+  var html='';
+  rows.forEach(function(x){html+='<tr><td>'+x[0]+(x[2]!==''?' <span class="pill">'+x[2]+'</span>':'')+'</td><td class="num">'+(x[1]==null?'<span class="hint">enter above</span>':money(x[2]===''?x[1]:Math.abs(x[1])))+'</td></tr>';});
+  if(hasBal){
+    var calc=bookBal-sum(bookOut)-sum(bookIn)+sum(bankIn)+sum(bankOut);
+    html+='<tr class="tot"><td>Balance as per bank (computed)</td><td class="num">'+money(calc)+'</td></tr>';
+    if(document.getElementById('optBankBal').value.trim()!==''){
+      var d=Math.round((bankBal-calc)*100)/100;
+      html+='<tr><td>Balance as per bank statement</td><td class="num">'+money(bankBal)+'</td></tr>';
+      html+='<tr><td>Difference</td><td class="num '+(d===0?'diff0':'diffx')+'">'+(d===0?'0.00 ✓ Reconciled':money(d))+'</td></tr>';
+    }
+  }else{
+    var net=-sum(bookOut)-sum(bookIn)+sum(bankIn)+sum(bankOut);
+    html+='<tr class="tot"><td>Net reconciling difference (bank − books)</td><td class="num">'+money(net)+'</td></tr>';
+  }
+  document.getElementById('brs').innerHTML=html;
+  table();
+}
+function table(){
+  var r=result,t=document.getElementById('tbl'),h='';
+  if(currentTab==='matched'){
+    h='<tr><th>Bank date</th><th>Bank description</th><th>Books date</th><th>Books description</th><th class="num">Amount</th></tr>';
+    r.matched.forEach(function(m){h+='<tr><td>'+fmtDate(m.bank.date)+'</td><td>'+esc(m.bank.desc)+'</td><td>'+fmtDate(m.books.date)+'</td><td>'+esc(m.books.desc)+'</td><td class="num">'+money(m.bank.amt)+'</td></tr>';});
+  }else{
+    var list=r[currentTab];
+    h='<tr><th>Date</th><th>Description</th><th>Reference</th><th class="num">Money in</th><th class="num">Money out</th></tr>';
+    list.forEach(function(x){h+='<tr><td>'+fmtDate(x.date)+'</td><td>'+esc(x.desc)+'</td><td>'+esc(x.ref)+'</td><td class="num">'+(x.amt>0?money(x.amt):'')+'</td><td class="num">'+(x.amt<0?money(-x.amt):'')+'</td></tr>';});
+    if(!list.length)h+='<tr><td colspan="5" class="hint">Nothing here — all items matched.</td></tr>';
+  }
+  t.innerHTML=h;
+}
+function csvCell(v){v=String(v==null?'':v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
+function exportCSV(){
+  var r=result,lines=[['Status','Bank date','Bank description','Bank ref','Books date','Books description','Books ref','Amount']];
+  r.matched.forEach(function(m){lines.push(['Matched',fmtDate(m.bank.date),m.bank.desc,m.bank.ref,fmtDate(m.books.date),m.books.desc,m.books.ref,m.bank.amt.toFixed(2)]);});
+  r.bankOnly.forEach(function(x){lines.push(['In bank only',fmtDate(x.date),x.desc,x.ref,'','','',x.amt.toFixed(2)]);});
+  r.booksOnly.forEach(function(x){lines.push(['In books only','','','',fmtDate(x.date),x.desc,x.ref,x.amt.toFixed(2)]);});
+  var blob=new Blob(['﻿'+lines.map(function(l){return l.map(csvCell).join(',');}).join('\r\n')],{type:'text/csv'});
+  var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='bank-reconciliation-report.csv';document.body.appendChild(a);a.click();a.remove();
+}
+function check(){
+  var ok=!!(data.bank&&data.books);
+  document.getElementById('btnRun').disabled=!ok;
+  document.getElementById('runHint').innerHTML=ok?'&nbsp;Ready.':'&nbsp;Load both files to start.';
+}
+function readFile(input,side){
+  var f=input.files[0];if(!f)return;
+  var rd=new FileReader();rd.onload=function(){buildMap(side,rd.result);};rd.readAsText(f);
+}
+document.getElementById('fileBank').addEventListener('change',function(){readFile(this,'bank');});
+document.getElementById('fileBooks').addEventListener('change',function(){readFile(this,'books');});
+document.querySelectorAll('[data-sample]').forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();buildMap(a.dataset.sample,SAMPLES[a.dataset.sample]);
+  if(a.dataset.sample==='bank'&&!document.getElementById('optBankBal').value)document.getElementById('optBankBal').value='132332.00';
+  if(a.dataset.sample==='books'&&!document.getElementById('optBookBal').value)document.getElementById('optBookBal').value='138610.00';
+});});
+document.getElementById('btnRun').addEventListener('click',reconcile);
+document.getElementById('btnExport').addEventListener('click',exportCSV);
+document.getElementById('tabs').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;currentTab=b.dataset.t;this.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x===b);});table();});
+})();
+</script>
+</body>
+</html>
