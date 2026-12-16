@@ -44,6 +44,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .privacy{background:#e8f5e9;border:1px solid #c8e6c9;color:#1b5e20;border-radius:8px;padding:10px 12px;font-size:13.5px}
 footer{text-align:center;font-size:12.5px;color:var(--muted);padding:20px}
 footer a{color:var(--blue)}
+.steps ol{margin:0;padding-left:20px;font-size:14px}.steps li{margin:4px 0}
 .err{color:var(--warn);font-size:13px;margin-top:6px}
 </style>
 </head>
@@ -55,17 +56,26 @@ footer a{color:var(--blue)}
 <main>
   <div class="privacy">🔒 <b>Your data stays on your computer.</b> Files are read and matched inside your browser — nothing is uploaded to any server.</div>
   <br>
+  <div class="card steps">
+    <h2>How it works</h2>
+    <ol>
+      <li><b>Download</b> the sample file or blank template for each side (columns: Date, Narration/Particulars, Reference, Withdrawal/Payment, Deposit/Receipt).</li>
+      <li><b>Fill or replace</b> it with your own bank statement and books data, and save as CSV.</li>
+      <li><b>Choose file</b> to import each CSV, check the column choices, then click <b>Reconcile</b>.</li>
+      <li><b>Download the reconciliation report</b> (CSV) with matched and unmatched items and the BRS.</li>
+    </ol>
+  </div>
   <div class="grid">
     <div class="card" id="cardBank">
       <h2>1. Bank statement <span class="pill">CSV</span></h2>
       <input type="file" id="fileBank" accept=".csv,text/csv">
-      <div class="hint">Export from net banking as CSV. <a href="#" data-sample="bank">Load sample</a></div>
+      <div class="hint">Export from net banking as CSV. <a href="#" data-sample="bank">Load sample</a> · <a href="#" data-dl="bank">⬇ Download sample file</a> · <a href="#" data-tpl="bank">⬇ Blank template</a></div>
       <div id="mapBank"></div>
     </div>
     <div class="card" id="cardBooks">
       <h2>2. Books / ledger <span class="pill">CSV</span></h2>
       <input type="file" id="fileBooks" accept=".csv,text/csv">
-      <div class="hint">Bank ledger export from Zoho Books, QuickBooks, Tally etc. <a href="#" data-sample="books">Load sample</a></div>
+      <div class="hint">Bank ledger export from Zoho Books, QuickBooks, Tally etc. <a href="#" data-sample="books">Load sample</a> · <a href="#" data-dl="books">⬇ Download sample file</a> · <a href="#" data-tpl="books">⬇ Blank template</a></div>
       <div id="mapBooks"></div>
     </div>
   </div>
@@ -109,7 +119,7 @@ footer a{color:var(--blue)}
       </div>
       <div class="tbl"><table id="tbl"></table></div>
       <br>
-      <button class="sec" id="btnExport">⬇ Download full report (CSV)</button>
+      <button class="sec" id="btnExport">⬇ Download reconciliation report (CSV)</button>
     </div>
   </div>
 </main>
@@ -126,6 +136,15 @@ var SAMPLES={
 bank:"Date,Narration,Ref No,Withdrawal,Deposit,Balance\n01/04/2026,Opening Balance,,,,100000.00\n02/04/2026,NEFT-ACME TRADERS-INV1021,N0921,,45000.00,145000.00\n03/04/2026,RENT APRIL - SHARMA PROPERTIES,CHQ 000451,30000.00,,115000.00\n05/04/2026,UPI-OFFICE SUPPLIES,UPI7781,2360.00,,112640.00\n08/04/2026,NEFT-GLOBAL SOFT LLC,N1188,,82500.00,195140.00\n10/04/2026,SALARY APR,BULK0410,58000.00,,137140.00\n12/04/2026,BANK CHARGES,,590.00,,136550.00\n15/04/2026,GST PAYMENT CPIN 2604,CPIN2604,18450.00,,118100.00\n18/04/2026,INTEREST CREDIT,,,412.00,118512.00\n22/04/2026,NEFT-ZEN RETAIL,N1402,,15000.00,133512.00\n28/04/2026,ECS-INTERNET BILL,ECS2804,1180.00,,132332.00\n",
 books:"Date,Particulars,Voucher No,Payment,Receipt\n02/04/2026,Acme Traders - Invoice 1021,RCPT-101,,45000.00\n01/04/2026,Sharma Properties - Rent April,PMT-201,30000.00,\n05/04/2026,Office supplies,PMT-202,2360.00,\n07/04/2026,Global Soft LLC - Invoice 1022,RCPT-102,,82500.00\n10/04/2026,Salaries April,PMT-203,58000.00,\n15/04/2026,GST payment March,PMT-204,18450.00,\n22/04/2026,Zen Retail - Invoice 1024,RCPT-103,,15000.00\n29/04/2026,Vendor - Kumar Electricals (cheque 000452),PMT-205,7080.00,\n30/04/2026,Customer - Delta Foods (cheque deposited),RCPT-104,,12000.00\n"
 };
+var TEMPLATES={
+bank:"Date,Narration,Ref No,Withdrawal,Deposit,Balance\n",
+books:"Date,Particulars,Voucher No,Payment,Receipt\n"
+};
+var FILENAMES={bank:'bank-statement',books:'books-ledger'};
+function downloadText(name,text){
+  var blob=new Blob(['\uFEFF'+text.replace(/\n/g,'\r\n')],{type:'text/csv'});
+  var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();
+}
 var data={bank:null,books:null};
 var result=null,currentTab='bankOnly';
 
@@ -264,18 +283,21 @@ function render(){
     ['Add: Credits in bank, not recorded in books (e.g. interest, direct receipts)',sum(bankIn),bankIn.length],
     ['Less: Debits in bank, not recorded in books (e.g. bank charges, auto-debits)',sum(bankOut),bankOut.length]
   ];
-  var html='';
+  var html='';r.brsRows=[];
+  rows.forEach(function(x){r.brsRows.push([x[0],x[1]==null?'':(x[2]===''?x[1]:Math.abs(x[1])).toFixed(2),x[2]===''?'':x[2]]);});
   rows.forEach(function(x){html+='<tr><td>'+x[0]+(x[2]!==''?' <span class="pill">'+x[2]+'</span>':'')+'</td><td class="num">'+(x[1]==null?'<span class="hint">enter above</span>':money(x[2]===''?x[1]:Math.abs(x[1])))+'</td></tr>';});
   if(hasBal){
     var calc=bookBal-sum(bookOut)-sum(bookIn)+sum(bankIn)+sum(bankOut);
-    html+='<tr class="tot"><td>Balance as per bank (computed)</td><td class="num">'+money(calc)+'</td></tr>';
+    html+='<tr class="tot"><td>Balance as per bank (computed)</td><td class="num">'+money(calc)+'</td></tr>';r.brsRows.push(['Balance as per bank (computed)',calc.toFixed(2),'']);
     if(document.getElementById('optBankBal').value.trim()!==''){
       var d=Math.round((bankBal-calc)*100)/100;
       html+='<tr><td>Balance as per bank statement</td><td class="num">'+money(bankBal)+'</td></tr>';
+      r.brsRows.push(['Balance as per bank statement',bankBal.toFixed(2),''],['Difference',d.toFixed(2),'']);
       html+='<tr><td>Difference</td><td class="num '+(d===0?'diff0':'diffx')+'">'+(d===0?'0.00 ✓ Reconciled':money(d))+'</td></tr>';
     }
   }else{
     var net=-sum(bookOut)-sum(bookIn)+sum(bankIn)+sum(bankOut);
+    r.brsRows.push(['Net reconciling difference (bank - books)',net.toFixed(2),'']);
     html+='<tr class="tot"><td>Net reconciling difference (bank − books)</td><td class="num">'+money(net)+'</td></tr>';
   }
   document.getElementById('brs').innerHTML=html;
@@ -296,11 +318,25 @@ function table(){
 }
 function csvCell(v){v=String(v==null?'':v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
 function exportCSV(){
-  var r=result,lines=[['Status','Bank date','Bank description','Bank ref','Books date','Books description','Books ref','Amount']];
-  r.matched.forEach(function(m){lines.push(['Matched',fmtDate(m.bank.date),m.bank.desc,m.bank.ref,fmtDate(m.books.date),m.books.desc,m.books.ref,m.bank.amt.toFixed(2)]);});
-  r.bankOnly.forEach(function(x){lines.push(['In bank only',fmtDate(x.date),x.desc,x.ref,'','','',x.amt.toFixed(2)]);});
-  r.booksOnly.forEach(function(x){lines.push(['In books only','','','',fmtDate(x.date),x.desc,x.ref,x.amt.toFixed(2)]);});
-  var blob=new Blob(['﻿'+lines.map(function(l){return l.map(csvCell).join(',');}).join('\r\n')],{type:'text/csv'});
+  var r=result,L=[];
+  L.push(['BANK RECONCILIATION REPORT']);
+  L.push(['Generated on',fmtDate(Date.now())]);
+  L.push([]);
+  L.push(['SUMMARY']);
+  L.push(['Matched pairs',r.matched.length]);
+  L.push(['In bank, not in books',r.bankOnly.length]);
+  L.push(['In books, not in bank',r.booksOnly.length]);
+  L.push(['Match rate',Math.round(r.matched.length*2/(r.bankN+r.booksN)*100)+'%']);
+  L.push([]);
+  L.push(['BANK RECONCILIATION STATEMENT','Amount','No. of items']);
+  (r.brsRows||[]).forEach(function(x){L.push(x);});
+  L.push([]);
+  L.push(['DETAILS']);
+  L.push(['Status','Bank date','Bank description','Bank ref','Books date','Books description','Books ref','Amount']);
+  r.bankOnly.forEach(function(x){L.push(['In bank only',fmtDate(x.date),x.desc,x.ref,'','','',x.amt.toFixed(2)]);});
+  r.booksOnly.forEach(function(x){L.push(['In books only','','','',fmtDate(x.date),x.desc,x.ref,x.amt.toFixed(2)]);});
+  r.matched.forEach(function(m){L.push(['Matched',fmtDate(m.bank.date),m.bank.desc,m.bank.ref,fmtDate(m.books.date),m.books.desc,m.books.ref,m.bank.amt.toFixed(2)]);});
+  var blob=new Blob(['\ufeff'+L.map(function(l){return l.map(csvCell).join(',');}).join('\r\n')],{type:'text/csv'});
   var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='bank-reconciliation-report.csv';document.body.appendChild(a);a.click();a.remove();
 }
 function check(){
@@ -318,6 +354,8 @@ document.querySelectorAll('[data-sample]').forEach(function(a){a.addEventListene
   if(a.dataset.sample==='bank'&&!document.getElementById('optBankBal').value)document.getElementById('optBankBal').value='132332.00';
   if(a.dataset.sample==='books'&&!document.getElementById('optBookBal').value)document.getElementById('optBookBal').value='138610.00';
 });});
+document.querySelectorAll('[data-dl]').forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();downloadText('sample-'+FILENAMES[a.dataset.dl]+'.csv',SAMPLES[a.dataset.dl]);});});
+document.querySelectorAll('[data-tpl]').forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();downloadText('template-'+FILENAMES[a.dataset.tpl]+'.csv',TEMPLATES[a.dataset.tpl]);});});
 document.getElementById('btnRun').addEventListener('click',reconcile);
 document.getElementById('btnExport').addEventListener('click',exportCSV);
 document.getElementById('tabs').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;currentTab=b.dataset.t;this.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x===b);});table();});
